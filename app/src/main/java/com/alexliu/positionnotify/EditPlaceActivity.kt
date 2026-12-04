@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -32,9 +33,13 @@ class EditPlaceActivity : AppCompatActivity() {
     private var existing: Place? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityEditPlaceBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setSupportActionBar(binding.toolbar)
+        binding.appBar.padTopForSystemBars()
+        binding.scroll.padBottomForSystemBarsAndKeyboard()
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         store = PlaceStore(this)
         existing = intent.getStringExtra(EXTRA_ID)?.let(store::get)

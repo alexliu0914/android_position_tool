@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -28,9 +29,14 @@ class MainActivity : AppCompatActivity() {
     ) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        setSupportActionBar(binding.toolbar)
+        binding.appBar.padTopForSystemBars()
+        binding.list.padBottomForSystemBarsAndKeyboard()
+        binding.addButton.marginBottomForSystemBars()
         store = PlaceStore(this)
         Notifier.createChannel(this)
 
