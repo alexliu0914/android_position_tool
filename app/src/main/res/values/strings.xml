@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">到點通知</string>
+    <string name="add_place">新增位置</string>
+    <string name="edit_place">編輯位置</string>
+    <string name="empty_list">尚未設定任何位置。\n按右下角的「＋」新增。</string>
+    <string name="permission_needed">需要「位置：一律允許」與「通知」權限，才能在背景偵測到達並發送通知。</string>
+    <string name="grant_permission">授予權限</string>
+    <string name="status_monitoring">監控中：%1$d 個位置</string>
+    <string name="status_error">無法啟用位置監控：%1$s</string>
+    <string name="background_title">需要背景位置權限</string>
+    <string name="background_message">為了在 App 關閉時也能偵測你是否抵達指定位置，請在接下來的設定頁面中，將位置權限設為「一律允許」。</string>
+    <string name="go_settings">前往設定</string>
+    <string name="radius_label">範圍 %1$d 公尺</string>
+
+    <string name="name_hint">名稱（例如：公司、家）</string>
+    <string name="address_hint">地址</string>
+    <string name="lookup">由地址查詢座標</string>
+    <string name="use_current">使用目前位置</string>
+    <string name="latitude_hint">緯度</string>
+    <string name="longitude_hint">經度</string>
+    <string name="radius_hint">觸發範圍（公尺）</string>
+    <string name="radius_help">建議 100 公尺以上，範圍太小可能無法準確觸發。</string>
+    <string name="enabled">啟用此位置</string>
+    <string name="save">儲存</string>
+    <string name="delete">刪除</string>
+    <string name="confirm_delete">確定要刪除「%1$s」嗎？</string>
+    <string name="found_address">已找到：%1$s</string>
+
+    <string name="error_name_empty">請輸入名稱</string>
+    <string name="error_address_empty">請先輸入地址</string>
+    <string name="error_address_not_found">找不到這個地址，請改寫得更完整，或直接輸入座標</string>
+    <string name="error_no_geocoder">此裝置不支援地址查詢，請直接輸入座標</string>
+    <string name="error_latitude">緯度須介於 -90 到 90</string>
+    <string name="error_longitude">經度須介於 -180 到 180</string>
+    <string name="error_radius">範圍至少 %1$d 公尺</string>
+    <string name="error_too_many">最多只能同時啟用 %1$d 個位置</string>
+    <string name="error_no_location_permission">尚未取得位置權限</string>
+    <string name="error_no_location">無法取得目前位置，請確認已開啟定位</string>
+    <string name="error_no_background_permission">尚未取得「一律允許」位置權限</string>
+
+    <string name="channel_name">到達通知</string>
+    <string name="channel_description">抵達指定位置時發送的通知</string>
+    <string name="notification_title">已抵達：%1$s</string>
+    <string name="notification_text">抵達時間：%1$s\n位置：%2$s</string>
+</resources>
