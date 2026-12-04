@@ -10,7 +10,7 @@ import androidx.core.view.updatePadding
 /**
  * Since Android 15 apps draw behind the status and navigation bars. These helpers
  * keep content clear of them (and of the keyboard) by adding the inset to the
- * view's original padding or bottom margin.
+ * view's original padding or margins.
  */
 private val BARS = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
 
@@ -33,12 +33,14 @@ fun View.padBottomForSystemBarsAndKeyboard() {
 }
 
 fun View.marginBottomForSystemBars() {
-    val start = (layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+    val original = layoutParams as ViewGroup.MarginLayoutParams
+    val startBottom = original.bottomMargin
+    val startRight = original.rightMargin
     ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
         val bars = insets.getInsets(BARS)
         v.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = start + bars.bottom
-            rightMargin = bars.right
+            bottomMargin = startBottom + bars.bottom
+            rightMargin = startRight + bars.right
         }
         insets
     }
