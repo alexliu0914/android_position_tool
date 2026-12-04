@@ -5,20 +5,25 @@ import android.content.Context
 import android.content.Intent
 import android.location.Address
 import android.location.Geocoder
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.alexliu.positionnotify.databinding.ActivityEditPlaceBinding
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 class EditPlaceActivity : AppCompatActivity() {
@@ -76,9 +81,10 @@ class EditPlaceActivity : AppCompatActivity() {
         if (!Geocoder.isPresent()) return toast(R.string.error_no_geocoder)
         busy(true)
         lifecycleScope.launch {
-            val result = runCatching { geocode { it.getFromLocationName(query, 1) } }
+            val address = geocode { geocoder, onResult ->
+                geocodeByName(geocoder, query, onResult)
+            }
             busy(false)
-            val address = result.getOrNull()?.firstOrNull()
             if (address == null) return@launch toast(R.string.error_address_not_found)
             setCoordinates(address.latitude, address.longitude)
             toast(getString(R.string.found_address, address.getAddressLine(0) ?: query))
@@ -90,30 +96,70 @@ class EditPlaceActivity : AppCompatActivity() {
         if (!Permissions.hasFineLocation(this)) return toast(R.string.error_no_location_permission)
         busy(true)
         lifecycleScope.launch {
-            val location = runCatching {
-                LocationServices.getFusedLocationProviderClient(this@EditPlaceActivity)
-                    .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
-            }.getOrNull()
-            if (location == null) {
-                busy(false)
-                return@launch toast(R.string.error_no_location)
-            }
-            setCoordinates(location.latitude, location.longitude)
-            if (Geocoder.isPresent()) {
-                val line = runCatching {
-                    geocode { it.getFromLocation(location.latitude, location.longitude, 1) }
-                }.getOrNull()?.firstOrNull()?.getAddressLine(0)
-                if (line != null) binding.address.setText(line)
-            }
+            val client = LocationServices.getFusedLocationProviderClient(this@EditPlaceActivity)
+            val cancel = CancellationTokenSource()
+            val location = withTimeoutOrNull(LOCATION_TIMEOUT_MS) {
+                runCatching {
+                    client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancel.token).await()
+                }.getOrNull()
+            } ?: runCatching { client.lastLocation.await() }.getOrNull()
+            cancel.cancel()
             busy(false)
+            if (location == null) return@launch toast(R.string.error_no_location)
+            setCoordinates(location.latitude, location.longitude)
+
+            // The coordinates are enough to save. Fill in the address in the background,
+            // without blocking the form, and only if the user has not typed one meanwhile.
+            if (!Geocoder.isPresent()) return@launch
+            val typedBefore = binding.address.text.toString()
+            val line = geocode { geocoder, onResult ->
+                geocodeByLocation(geocoder, location.latitude, location.longitude, onResult)
+            }?.getAddressLine(0)
+            if (line != null && binding.address.text.toString() == typedBefore) {
+                binding.address.setText(line)
+            }
+        }
+    }
+
+    /**
+     * Runs one Geocoder query and gives the first result, or null on error or after
+     * [GEOCODE_TIMEOUT_MS]. The blocking API used before Android 13 cannot be
+     * interrupted, so it runs outside this coroutine's scope and is simply abandoned
+     * on timeout.
+     */
+    private suspend fun geocode(query: (Geocoder, (List<Address>) -> Unit) -> Unit): Address? {
+        val geocoder = Geocoder(this, Locale.getDefault())
+        val result = CompletableDeferred<List<Address>>()
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { query(geocoder) { result.complete(it) } }
+                .onFailure { result.complete(emptyList()) }
+        }
+        return withTimeoutOrNull(GEOCODE_TIMEOUT_MS) { result.await() }?.firstOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun geocodeByName(geocoder: Geocoder, name: String, onResult: (List<Address>) -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocationName(name, 1, listener(onResult))
+        } else {
+            onResult(geocoder.getFromLocationName(name, 1).orEmpty())
         }
     }
 
     @Suppress("DEPRECATION")
-    private suspend fun geocode(block: (Geocoder) -> List<Address>?): List<Address> =
-        withContext(Dispatchers.IO) {
-            block(Geocoder(this@EditPlaceActivity, Locale.getDefault())).orEmpty()
+    private fun geocodeByLocation(geocoder: Geocoder, lat: Double, lng: Double, onResult: (List<Address>) -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            geocoder.getFromLocation(lat, lng, 1, listener(onResult))
+        } else {
+            onResult(geocoder.getFromLocation(lat, lng, 1).orEmpty())
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun listener(onResult: (List<Address>) -> Unit) = object : Geocoder.GeocodeListener {
+        override fun onGeocode(addresses: MutableList<Address>) = onResult(addresses)
+        override fun onError(errorMessage: String?) = onResult(emptyList())
+    }
 
     private fun setCoordinates(lat: Double, lng: Double) {
         binding.latitude.setText("%.6f".format(Locale.US, lat))
@@ -133,9 +179,12 @@ class EditPlaceActivity : AppCompatActivity() {
             if (lng == null || lng !in -180.0..180.0) getString(R.string.error_longitude) else null
         binding.radiusLayout.error =
             if (radius == null || radius < MIN_RADIUS) getString(R.string.error_radius, MIN_RADIUS.toInt()) else null
-        if (listOf(binding.nameLayout, binding.latitudeLayout, binding.longitudeLayout, binding.radiusLayout)
-                .any { it.error != null }
-        ) return
+        val firstError = listOf(binding.nameLayout, binding.latitudeLayout, binding.longitudeLayout, binding.radiusLayout)
+            .firstOrNull { it.error != null }
+        if (firstError != null) {
+            firstError.requestFocus()
+            return toast(firstError.error.toString())
+        }
 
         val enabledCount = store.all().count { it.enabled && it.id != existing?.id }
         if (binding.enabled.isChecked && enabledCount >= GeofenceRegistrar.MAX_GEOFENCES) {
@@ -169,7 +218,6 @@ class EditPlaceActivity : AppCompatActivity() {
         binding.progress.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
         binding.lookupButton.isEnabled = !on
         binding.currentButton.isEnabled = !on
-        binding.saveButton.isEnabled = !on
     }
 
     private fun toast(res: Int) = toast(getString(res))
@@ -178,6 +226,8 @@ class EditPlaceActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_ID = "id"
         private const val MIN_RADIUS = 50f
+        private const val LOCATION_TIMEOUT_MS = 15_000L
+        private const val GEOCODE_TIMEOUT_MS = 10_000L
 
         fun intent(context: Context, id: String?) =
             Intent(context, EditPlaceActivity::class.java).putExtra(EXTRA_ID, id)
