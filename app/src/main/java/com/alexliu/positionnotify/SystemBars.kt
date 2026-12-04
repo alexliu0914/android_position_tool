@@ -12,7 +12,7 @@ import androidx.core.view.updatePadding
  * keep content clear of them (and of the keyboard) by adding the inset to the
  * view's original padding or bottom margin.
  */
-private const val BARS = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+private val BARS = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
 
 fun View.padTopForSystemBars() {
     val start = paddingTop
